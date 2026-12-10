@@ -6,6 +6,8 @@ use std::fs::DirEntry;
 use std::path::Path;
 use std::{clone, io};
 use std::{f32::consts::E, fs};
+use std::os::unix::fs::MetadataExt;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 //TODO: Move these constants to within a class once that's implemented: 
 //NOTE: These will be populated by the user at initial configuration upon starting a new managed directory
@@ -14,8 +16,8 @@ use std::{f32::consts::E, fs};
 //==========================================//
 
 //The shadow config directory where config files and cached data is stored 
-const CONFIG_DIR: &str = "/home/jack/Documents/autosnt/Test_Data/Dir_Config";
-const TARGET_DIR: &str = "/home/jack/Documents/autosnt/Test_Data/Dir_A";
+const CONFIG_DIR: &str = "/home/jack/Documents/Auto_FIle_Manager/Test_Data/Dir_Config";
+const TARGET_DIR: &str = "/home/jack/Documents/Auto_FIle_Manager/Test_Data/Dir_A";
 
 
 
@@ -104,6 +106,51 @@ fn get_rules(path: String, move_order: String) -> Result<Vec<Rule>, std::io::Err
     ));
 }
 
+fn age_to_seccongs(age: &Age) -> u64{
+
+    let mut total_secconds:i64 = 0; 
+
+    total_secconds += age.seconds; 
+    total_secconds += age.minutes * 60; 
+    total_secconds += age.hours * 60 * 60;
+    total_secconds += age.days * 24 * 60 * 60; 
+
+    return total_secconds.abs() as u64;
+}
+
+//TODO: Expand the return type to have a result and an error type
+fn is_old_enough(path: &String, rule: &Rule) -> bool{
+    
+    let _path: &Path = Path::new(path); 
+
+    let threshold: u64 = age_to_seccongs(&rule.age); 
+
+    let age = match fs::metadata(_path) {
+        Err(_err) => {return false}
+        Ok(metadata) => {
+            match metadata.created() {
+                Err(err) => {
+                    return false;
+                }
+                Ok(created) => {
+                    match created.elapsed() {
+                        Err(_err) => {return false}
+                        Ok(duration) => {
+                            duration
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    if ( age.as_secs() < threshold) {
+        return false;
+    }
+
+    return true;
+}
+
 fn apply_rule(path: &String, rule: &Rule) -> Result<bool, bool> {
     /**TODO:
      * Check if path is a dir or a file
@@ -117,6 +164,20 @@ fn apply_rule(path: &String, rule: &Rule) -> Result<bool, bool> {
     let mut n_accesses_approptiate: bool = false;
 
     let _path: &Path = Path::new(path);
+
+    if(rule.access_frequency == 0){
+        //Just check the age as an actual age (Is the file mTime older than age)
+    }
+    else{
+        //Calculate if the the file has been accessed or modified since the last search run
+        //Increment the counter of n_Accesses
+        //If the n_Accesses > access_frequency -> Is elligable 
+        //Else decay out older n_Accesss logs which don't count anymore
+    }
+
+
+
+
     if (_path.is_dir()) {
         //Never check the time since access of a directory
         time_appropriate = true;
@@ -177,7 +238,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Hello, world!");
 
 
-    let directory: &Path = Path::new("/home/jack/Documents/autosnt/Test_Data/Dir_A");
+    let test_age_file : &Path = Path::new("/home/jack/Documents/Auto_FIle_Manager/Test_Data/Dir_A/move/move.txt");
+
+    let metadate = fs::metadata(test_age_file);
+
+    let directory: &Path = Path::new("/home/jack/Documents/Auto_FIle_Manager/Test_Data/Dir_A");
 
     if directory.is_dir() {
         let result = get_directory_actions("/".to_string(), "Dir_A-Decay".to_string(), &Vec::new());
