@@ -15,9 +15,10 @@ use std::{f32::consts::E, fs};
 //----- File Paths and Config Dirs ---------//
 //==========================================//
 
+//TODO: Move this to a propper config file once that has been defined
 //The shadow config directory where config files and cached data is stored
-const CONFIG_DIR: &str = "/home/jack/Documents/autosnt/Test_Data/Dir_Config";
-const TARGET_DIR: &str = "/home/jack/Documents/autosnt/Test_Data/Dir_A";
+const CONFIG_DIR: &str = "/home/jack/Documents/Auto_FIle_Manager/Test_Data/Dir_Config";
+const TARGET_DIR: &str = "/home/jack/Documents/Auto_FIle_Manager/Test_Data/Dir_A";
 
 //==========================================//
 //------ File Processing Taks Structs ------//
@@ -41,14 +42,14 @@ pub struct Root {
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+//#[serde(rename_all = "camelCase")]
 pub struct RuleSet {
     pub name: String,
     pub rules: Vec<Rule>,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+//#[serde(rename_all = "camelCase")]
 pub struct Rule {
     pub path: String,
     pub age: Age,
@@ -58,12 +59,14 @@ pub struct Rule {
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+//#[serde(rename_all = "camelCase")]
 pub struct Age {
     pub days: i64,
     pub hours: i64,
     pub minutes: i64,
     pub seconds: i64,
+    #[serde(default)]
+    pub match_if_older: Option<bool>
 }
 
 //TODO: Come up with a better name for "move_order"
@@ -73,7 +76,7 @@ pub struct Age {
  * for the specified move order
  *
  * path: Path to the directory in question
- * move_order: string identirier of the move
+ * move_order: string identifier of the move
  */
 fn get_rules(path: String, move_order: String) -> Result<Vec<Rule>, std::io::Error> {
     //Check if Path is valid
@@ -112,10 +115,21 @@ fn age_to_seccongs(age: &Age) -> u64 {
 }
 
 //TODO: Expand the return type to have a result and an error type
-fn is_old_enough(path: &String, rule: &Rule) -> bool {
+//TODO: Rename this function and make it handle rules with older/younger include option
+fn match_age(path: &String, rule: &Rule) -> bool {
     let _path: &Path = Path::new(path);
 
     let threshold: u64 = age_to_seccongs(&rule.age);
+
+
+    let match_on_older = match rule.age.match_if_older {
+        Some(result) => {
+            result
+        }
+        None => {
+            true //The default behaviour is to match age if file is older 
+        }
+    };
 
     let age = match fs::metadata(_path) {
         Err(_err) => return false,
@@ -130,11 +144,24 @@ fn is_old_enough(path: &String, rule: &Rule) -> bool {
         },
     };
 
-    if (age.as_secs() < threshold) {
-        return false;
+
+    let n_secconds = age.as_secs();
+
+
+    //If it is older and the rule says to match on older
+    if(age.as_secs() >= threshold &&  match_on_older){
+        let rule_string = rule.path.clone();
+        println!("Rule: {rule_string}");
+        println!("Older: Age: {n_secconds} , Threshold: {threshold}");
+        return true;
+    }
+    else if(age.as_secs() < threshold && !match_on_older){
+        
+        println!("Younger: Age: {n_secconds} , Threshold: {threshold}");
+        return true;
     }
 
-    return true;
+    return false;
 }
 
 fn apply_rule(path: &String, rule: &Rule) -> Result<bool, bool> {
@@ -151,13 +178,43 @@ fn apply_rule(path: &String, rule: &Rule) -> Result<bool, bool> {
 
     let _path: &Path = Path::new(path);
 
+    //----- 1. Check that the Path matches the rule and is thus applicable -----//
+
+    let matcher = match Pattern::new(&rule.path) {
+        Err(err) => {
+            panic!("Failed to create Pattern")
+        } //TODO: Handle this properly
+        Ok(result) => result,
+    };
+
+    //TODO: Investigate if this is the best way to achieve this :
+    path_appropriate = matcher.matches_path(_path);
+
+
+    // ------ Logging of Path Matching info -----//
+
+    //TODO: Remove this at a later date: 
+    /*
+    let path_string = path.clone();
+    let rule_string: String = rule.path.clone();
+    println!("apply_rule: Path: {path_string}, Rule: {rule_string} path match {path_appropriate}");
+    */
+    //If the rule is not applicable to this path -> return err
+    if(!path_appropriate){
+        return Err(false);
+    }
+
+
     if (_path.is_dir()) {
+        
+        //TODO: Decide if this should be the default behaviour...
         //Never check the time since access of a directory
+
         time_appropriate = true;
     } else {
         if (rule.access_frequency == 0) {
-            //Just check the age as an actual age (Is the file mTime older than age)
-            time_appropriate = is_old_enough(path, rule);
+            //Just check the age as an actual age (Is the file mTime older/younger than age)
+            time_appropriate = match_age(path, rule);
         } else {
             //TODO:
             //Calculate if the the file has been accessed or modified since the last search run
@@ -168,39 +225,21 @@ fn apply_rule(path: &String, rule: &Rule) -> Result<bool, bool> {
         }
     }
 
-    let matcher = match Pattern::new(&rule.path) {
-        Err(err) => {
-            panic!("Failed to create Pattern")
-        } //TODO: Handle this properly
-        Ok(result) => result,
-    };
 
-    let matcher_string = rule.path.clone();
-
-    //println!("apply_rule: path {path}");
-    //println!("apply_rule: matcher {matcher_string}");
-
-    //TODO: Investigate if this is the best way to achieve this :
-    path_appropriate = matcher.matches_path(_path);
-    //println!("apply_rule: path match {path_appropriate}");
 
     //TODO: Handle the number of accesses check properly, for now we skip it:
     n_accesses_approptiate = true;
 
     //If all checks return true, the rule should be applied to the supplied path
-    //TODO: Rework this to handle situations where the rule is applicable according to the path but we should explicidly return Ok(false) for when time or access is inappropriate
-    if (time_appropriate & path_appropriate & n_accesses_approptiate) {
+    if (time_appropriate & n_accesses_approptiate) {
         return Ok(rule.include.clone());
-    }else if (!time_appropriate & path_appropriate) {
-        return Ok(false);
-    }
-     else {
+    }else {
         return Err(false);
     }
 }
 
 fn apply_rules(path: String, rules: Vec<Rule>) -> bool {
-    let mut actionable: bool = true;
+    let mut actionable: bool = false;
 
     //println!("apply_rules: {path}");
 
@@ -219,7 +258,7 @@ fn apply_rules(path: String, rules: Vec<Rule>) -> bool {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Hello, world!");
 
-    let directory: &Path = Path::new("/home/jack/Documents/autosnt/Test_Data/Dir_A");
+    let directory: &Path = Path::new("/home/jack/Documents/Auto_FIle_Manager/Test_Data/Dir_A");
 
     if directory.is_dir() {
         let result = get_directory_actions("/".to_string(), "Dir_A-Decay".to_string(), &Vec::new());
