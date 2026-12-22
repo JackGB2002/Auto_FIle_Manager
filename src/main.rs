@@ -151,13 +151,9 @@ fn match_age(path: &String, rule: &Rule) -> bool {
     //If it is older and the rule says to match on older
     if(age.as_secs() >= threshold &&  match_on_older){
         let rule_string = rule.path.clone();
-        println!("Rule: {rule_string}");
-        println!("Older: Age: {n_secconds} , Threshold: {threshold}");
         return true;
     }
     else if(age.as_secs() < threshold && !match_on_older){
-        
-        println!("Younger: Age: {n_secconds} , Threshold: {threshold}");
         return true;
     }
 
@@ -258,21 +254,19 @@ fn apply_rules(path: String, rules: Vec<Rule>) -> bool {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Hello, world!");
 
-    let directory: &Path = Path::new("/home/jack/Documents/Auto_FIle_Manager/Test_Data/Dir_A");
 
-    if directory.is_dir() {
-        let result = get_directory_actions("/".to_string(), "Dir_A-Decay".to_string(), &Vec::new());
+    let result = get_directory_actions("/".to_string(), "Dir_A-Decay".to_string(), &Vec::new());
 
-        match result {
-            Err(_err) => {}
-            Ok(rules) => {
-                for rule in rules.iter() {
-                    let source_path = rule.source_path.clone();
-                    println!("Task path : {source_path}")
-                }
+    match result {
+        Err(_err) => {}
+        Ok(rules) => {
+            for rule in rules.iter() {
+                let source_path = rule.source_path.clone();
+                println!("Task path : {source_path}")
             }
         }
     }
+    
 
     Ok(())
 }
